@@ -1,0 +1,273 @@
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define FILE_NAME "schedules.dat"
+
+typedef struct
+{
+    int  id;
+    char medicine[40];
+    char dosage[30];
+    char time[6];
+    char instructions[40];
+    int  taken;
+} Schedule;
+
+Schedule *schedules = NULL;
+int count  = 0;
+int nextId = 1;
+
+void showMenu(void);
+void clearInput(void);
+void readLine(const char *prompt, char *buf, int size);
+int  readInt(const char *prompt, int *value);
+int  isValidTime(const char *t);
+void loadSchedules(void);
+void saveSchedules(void);
+void addSchedule(void);
+void displaySchedules(void);
+int  findIndex(int id);
+void searchSchedule(void);
+void updateSchedule(void);
+void deleteSchedule(void);
+void markTaken(void);
+void showSummary(void);
+
+int main(void)
+{
+    int choice;
+    loadSchedules();
+    do
+    {
+        showMenu();
+        if (scanf("%d", &choice) != 1)
+        {
+            if (feof(stdin)) { choice = 8; continue; }
+            printf("Invalid input. Please enter a number.\n");
+            clearInput();
+            choice = 0;
+            continue;
+        }
+        clearInput();
+        switch (choice)
+        {
+            case 1: addSchedule();      break;
+            case 2: displaySchedules(); break;
+            case 3: searchSchedule();   break;
+            case 4: updateSchedule();   break;
+            case 5: deleteSchedule();   break;
+            case 6: markTaken();        break;
+            case 7: showSummary();      break;
+            case 8: saveSchedules();
+                    printf("Schedules saved. Stay healthy. Goodbye!\n");
+                    break;
+            default: printf("Please select a valid option (1-8).\n");
+        }
+    } while (choice != 8);
+    free(schedules);
+    schedules = NULL;
+    return 0;
+}
+
+void showMenu(void)
+{
+    printf("\n========== MEDICAL SCHEDULE MANAGER ==========\n");
+    printf("1. Add Schedule\n");
+    printf("2. Display All Schedules\n");
+    printf("3. Search Schedule by ID\n");
+    printf("4. Update Schedule\n");
+    printf("5. Delete Schedule\n");
+    printf("6. Mark Dose as Taken\n");
+    printf("7. Schedule Summary\n");
+    printf("8. Save and Exit\n");
+    printf("==============================================\n");
+    printf("Enter your choice: ");
+}
+
+void clearInput(void)
+{
+    int c;
+    while ((c = getchar()) != '\n' && c != EOF) { }
+}
+
+void readLine(const char *prompt, char *buf, int size)
+{
+    printf("%s", prompt);
+    if (fgets(buf, size, stdin) == NULL) { buf[0] = '\0'; return; }
+    size_t n = strcspn(buf, "\n");
+    if (buf[n] == '\n') buf[n] = '\0';
+    else clearInput();
+}
+
+int readInt(const char *prompt, int *value)
+{
+    printf("%s", prompt);
+    if (scanf("%d", value) != 1) { clearInput(); return 0; }
+    clearInput();
+    return 1;
+}
+
+int isValidTime(const char *t)
+{
+    int hh, mm;
+    if (strlen(t) != 5 || t[2] != ':') return 0;
+    if (t[0] < '0' || t[0] > '9' || t[1] < '0' || t[1] > '9') return 0;
+    if (t[3] < '0' || t[3] > '9' || t[4] < '0' || t[4] > '9') return 0;
+    hh = (t[0] - '0') * 10 + (t[1] - '0');
+    mm = (t[3] - '0') * 10 + (t[4] - '0');
+    return (hh <= 23 && mm <= 59);
+}
+
+void loadSchedules(void)
+{
+    FILE *fp = fopen(FILE_NAME, "rb");
+    Schedule rec;
+    if (fp == NULL) return;
+    while (fread(&rec, sizeof(Schedule), 1, fp) == 1)
+    {
+        Schedule *tmp = realloc(schedules, (count + 1) * sizeof(Schedule));
+        if (tmp == NULL) { printf("Memory allocation failed.\n"); break; }
+        schedules = tmp;
+        schedules[count++] = rec;
+        if (rec.id >= nextId) nextId = rec.id + 1;
+    }
+    fclose(fp);
+}
+
+void saveSchedules(void)
+{
+    int i;
+    FILE *fp = fopen(FILE_NAME, "wb");
+    if (fp == NULL) { printf("Unable to open data file.\n"); return; }
+    for (i = 0; i < count; i++)
+    {
+        if (fwrite(&schedules[i], sizeof(Schedule), 1, fp) != 1)
+        {
+            printf("Error while writing record %d.\n", schedules[i].id);
+            fclose(fp);
+            return;
+        }
+    }
+    fclose(fp);
+    printf("Schedule records saved successfully.\n");
+}
+
+void addSchedule(void)
+{
+    Schedule s;
+    Schedule *tmp;
+    memset(&s, 0, sizeof(Schedule));
+    s.id = nextId;
+    readLine("Enter medicine name: ", s.medicine, sizeof(s.medicine));
+    if (s.medicine[0] == '\0') { printf("Medicine name cannot be empty.\n"); return; }
+    readLine("Enter dosage (e.g. 500 mg): ", s.dosage, sizeof(s.dosage));
+    readLine("Enter time (HH:MM, 24-hour): ", s.time, sizeof(s.time));
+    if (!isValidTime(s.time)) { printf("Invalid time. Use HH:MM (00:00 to 23:59).\n"); return; }
+    readLine("Enter instructions: ", s.instructions, sizeof(s.instructions));
+    s.taken = 0;
+    tmp = realloc(schedules, (count + 1) * sizeof(Schedule));
+    if (tmp == NULL) { printf("Memory allocation failed.\n"); return; }
+    schedules = tmp;
+    schedules[count++] = s;
+    nextId++;
+    saveSchedules();
+    printf("Schedule added successfully. ID: %d\n", s.id);
+}
+
+void displaySchedules(void)
+{
+    int i;
+    if (count == 0) { printf("No schedule records found.\n"); return; }
+    printf("\n%-4s %-20s %-12s %-6s %-8s %s\n",
+           "ID", "Medicine", "Dosage", "Time", "Status", "Instructions");
+    printf("------------------------------------------------------------------------\n");
+    for (i = 0; i < count; i++)
+        printf("%-4d %-20.20s %-12.12s %-6s %-8s %s\n",
+               schedules[i].id, schedules[i].medicine, schedules[i].dosage,
+               schedules[i].time, schedules[i].taken ? "Taken" : "Pending",
+               schedules[i].instructions);
+}
+
+int findIndex(int id)
+{
+    int i;
+    for (i = 0; i < count; i++)
+        if (schedules[i].id == id) return i;
+    return -1;
+}
+
+void searchSchedule(void)
+{
+    int id, idx;
+    if (!readInt("Enter schedule ID to search: ", &id)) { printf("Invalid ID.\n"); return; }
+    idx = findIndex(id);
+    if (idx == -1) { printf("Schedule not found.\n"); return; }
+    printf("ID           : %d\n", schedules[idx].id);
+    printf("Medicine     : %s\n", schedules[idx].medicine);
+    printf("Dosage       : %s\n", schedules[idx].dosage);
+    printf("Time         : %s\n", schedules[idx].time);
+    printf("Instructions : %s\n", schedules[idx].instructions);
+    printf("Status       : %s\n", schedules[idx].taken ? "Taken" : "Pending");
+}
+
+void updateSchedule(void)
+{
+    int id, idx;
+    Schedule t;
+    if (!readInt("Enter schedule ID to update: ", &id)) { printf("Invalid ID.\n"); return; }
+    idx = findIndex(id);
+    if (idx == -1) { printf("Schedule not found.\n"); return; }
+    t = schedules[idx];
+    readLine("Enter new medicine name: ", t.medicine, sizeof(t.medicine));
+    if (t.medicine[0] == '\0') { printf("Update cancelled: empty name.\n"); return; }
+    readLine("Enter new dosage: ", t.dosage, sizeof(t.dosage));
+    readLine("Enter new time (HH:MM): ", t.time, sizeof(t.time));
+    if (!isValidTime(t.time)) { printf("Update cancelled: invalid time.\n"); return; }
+    readLine("Enter new instructions: ", t.instructions, sizeof(t.instructions));
+    schedules[idx] = t;
+    saveSchedules();
+    printf("Schedule updated successfully.\n");
+}
+
+void deleteSchedule(void)
+{
+    int id, idx, i;
+    if (!readInt("Enter schedule ID to delete: ", &id)) { printf("Invalid ID.\n"); return; }
+    idx = findIndex(id);
+    if (idx == -1) { printf("Schedule not found.\n"); return; }
+    for (i = idx; i < count - 1; i++) schedules[i] = schedules[i + 1];
+    count--;
+    if (count == 0) { free(schedules); schedules = NULL; }
+    else
+    {
+        Schedule *tmp = realloc(schedules, count * sizeof(Schedule));
+        if (tmp != NULL) schedules = tmp;
+    }
+    saveSchedules();
+    printf("Schedule deleted successfully.\n");
+}
+
+void markTaken(void)
+{
+    int id, idx;
+    if (!readInt("Enter schedule ID taken: ", &id)) { printf("Invalid ID.\n"); return; }
+    idx = findIndex(id);
+    if (idx == -1) { printf("Schedule not found.\n"); return; }
+    if (schedules[idx].taken) { printf("This dose is already marked as taken.\n"); return; }
+    schedules[idx].taken = 1;
+    saveSchedules();
+    printf("Dose marked as taken.\n");
+}
+
+void showSummary(void)
+{
+    int i, taken = 0, pending;
+    if (count == 0) { printf("No records available for summary.\n"); return; }
+    for (i = 0; i < count; i++) if (schedules[i].taken) taken++;
+    pending = count - taken;
+    printf("Total schedules : %d\n", count);
+    printf("Doses taken     : %d\n", taken);
+    printf("Doses pending   : %d\n", pending);
+    printf("Adherence       : %.2f %%\n", (taken * 100.0) / count);
+}
